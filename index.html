@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Live Economic Data - Standalone Test</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            background: #121212; 
+            color: #eee; 
+            margin: 20px;
+        }
+        h1 { 
+            color: #00ffcc; 
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 20px;
+            background: #1a1a1a;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        th, td { 
+            border: 1px solid #444; 
+            padding: 12px; 
+            text-align: left; 
+        }
+        th { 
+            background: #222; 
+            font-weight: bold;
+            color: #00ffcc;
+        }
+        tr:nth-child(even) { 
+            background: #1e1e1e; 
+        }
+        tr:hover {
+            background: #2a2a2a;
+        }
+        .impact-high { color: #ff6b6b; }
+        .impact-medium { color: #ffd93d; }
+        .impact-low { color: #6bcf7f; }
+        .status {
+            background: #333;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .status.connected { border-left: 4px solid #6bcf7f; }
+        .status.disconnected { border-left: 4px solid #ff6b6b; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Live Economic Data Dashboard</h1>
+        
+        <div id="status" class="status disconnected">
+            Status: Attempting to connect to Flask server...
+        </div>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Country</th>
+                    <th>Date</th>
+                    <th>Impact</th>
+                    <th>Forecast</th>
+                    <th>Previous</th>
+                </tr>
+            </thead>
+            <tbody id="data-table">
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 40px;">
+                        Loading data...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        
+        <p style="text-align: center; margin-top: 20px; color: #666;">
+            Last updated: <span id="last-update">Never</span> | 
+            Auto-refresh: Every 60 seconds
+        </p>
+    </div>
+
+    <script>
+        let isConnected = false;
+        
+        function updateStatus(connected, message = '') {
+            const statusEl = document.getElementById('status');
+            isConnected = connected;
+            
+            if (connected) {
+                statusEl.className = 'status connected';
+                statusEl.textContent = 'Status: Connected to Flask server ✓';
+            } else {
+                statusEl.className = 'status disconnected';
+                statusEl.textContent = `Status: Disconnected from Flask server ✗ ${message}`;
+            }
+        }
+        
+        function getImpactClass(impact) {
+            switch(impact.toLowerCase()) {
+                case 'high': return 'impact-high';
+                case 'medium': return 'impact-medium';
+                case 'low': return 'impact-low';
+                default: return '';
+            }
+        }
+        
+        async function loadData() {
+            try {
+                // Try to fetch from Flask server first
+                const res = await fetch("http://localhost:5000/data");
+                
+                if (res.ok) {
+                    const events = await res.json();
+                    updateStatus(true);
+                    displayData(events, 'Flask Server');
+                } else {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+            } catch (error) {
+                // If Flask server is not available, show sample data
+                updateStatus(false, `(${error.message})`);
+                
+                // Sample data for testing
+                const sampleData = [
+                    {"title":"Spanish Flash CPI y/y","country":"EUR","date":"2025-09-29T03:00:00-04:00","impact":"Medium","forecast":"3.1%","previous":"2.7%"},
+                    {"title":"Unemployment Claims","country":"USD","date":"2025-10-02T08:30:00-04:00","impact":"High","forecast":"229K","previous":"218K"},
+                    {"title":"Unemployment Rate","country":"USD","date":"2025-10-03T08:30:00-04:00","impact":"High","forecast":"4.3%","previous":"4.3%"},
+                    {"title":"Italian Monthly Unemployment Rate","country":"EUR","date":"2025-10-02T04:00:00-04:00","impact":"Low","forecast":"6.1%","previous":"6.0%"}
+                ];
+                
+                displayData(sampleData, 'Sample Data');
+            }
+        }
+        
+        function displayData(events, source) {
+            const tbody = document.getElementById("data-table");
+            tbody.innerHTML = "";
+            
+            if (events.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 40px; color: #666;">
+                            No unemployment-related events found
+                        </td>
+                    </tr>`;
+                return;
+            }
+            
+            events.forEach(e => {
+                const date = new Date(e.date).toLocaleString();
+                const impactClass = getImpactClass(e.impact);
+                
+                let row = `
+                    <tr>
+                        <td>${e.title}</td>
+                        <td><strong>${e.country}</strong></td>
+                        <td>${date}</td>
+                        <td class="${impactClass}"><strong>${e.impact}</strong></td>
+                        <td>${e.forecast || 'N/A'}</td>
+                        <td>${e.previous || 'N/A'}</td>
+                    </tr>`;
+                tbody.innerHTML += row;
+            });
+            
+            document.getElementById('last-update').textContent = 
+                new Date().toLocaleTimeString() + ` (${source})`;
+        }
+        
+        // Initial load
+        loadData();
+        
+        // Refresh every 60 seconds
+        setInterval(loadData, 60000);
+        
+        // Also try to reconnect every 10 seconds if disconnected
+        setInterval(() => {
+            if (!isConnected) {
+                loadData();
+            }
+        }, 10000);
+    </script>
+</body>
+</html>
